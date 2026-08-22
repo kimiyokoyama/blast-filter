@@ -78,6 +78,10 @@ def parse_blast_results(raw_results: str) -> list[BlastHit]:
                     subject_id=columns[1],
                     percent_identity=float(columns[2]),
                     alignment_length=int(columns[3]),
+                    query_start=int(columns[6]),
+                    query_end=int(columns[7]),
+                    subject_start=int(columns[8]),
+                    subject_end=int(columns[9]),
                     evalue=float(columns[10]),
                     bit_score=float(columns[11]),
                 )

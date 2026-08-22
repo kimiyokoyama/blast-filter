@@ -1,5 +1,5 @@
-from blast_filter.blast import get_blast_results
-from blast_filter.filtering import (
+from blast_filter.blast import get_blast_results # type: ignore
+from blast_filter.filtering import ( # type: ignore
     filter_hits,
     parse_blast_results,
 )

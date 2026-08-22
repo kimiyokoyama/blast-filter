@@ -1,6 +1,6 @@
-import pytest
+import pytest # type: ignore
 
-from blast_filter.fasta import (
+from blast_filter.fasta import ( # type: ignore
     load_fasta,
     validate_nucleotide_sequence,
     write_fasta,

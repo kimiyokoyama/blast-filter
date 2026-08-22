@@ -1,6 +1,6 @@
-import pytest
+import pytest # type: ignore
 
-from blast_filter.filtering import (
+from blast_filter.filtering import ( # type: ignore
     filter_hits,
     parse_blast_results,
 )
@@ -112,6 +112,12 @@ Query_5646039\tOR395598.1\t98.500\t60\t1\t0\t1\t60\t9\t68\t1.20e-18\t104
 
     assert second.subject_id == "OR395598.1"
     assert second.percent_identity == 98.5
+
+    assert first.query_start == 1
+    assert first.query_end == 60
+
+    assert first.subject_start == 472297
+    assert first.subject_end == 472356
 
 def test_parser_ignores_ncbi_html_wrapper():
     raw_results = """

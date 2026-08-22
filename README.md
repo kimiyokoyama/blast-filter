@@ -46,12 +46,14 @@ FigTree visualization
 
 ## Current Status
 
-### V1 — BLAST API and identity filtering
+## Current Status
 
-Currently implemented:
+### V1 — BLAST Search and Filtering
+
+Implemented and tested:
 
 - FASTA file reading
-- Nucleotide sequence validation
+- IUPAC nucleotide sequence validation
 - FASTA writing
 - Remote `blastn` submission to NCBI
 - NCBI Request ID (RID) handling
@@ -59,15 +61,57 @@ Currently implemented:
 - Retrieval of completed BLAST results
 - Parsing of standard NCBI tabular BLAST output
 - Representation of BLAST alignments as Python objects
-- Filtering by user-defined percent identity
-- Unit tests for FASTA, BLAST, and filtering functionality
-- Live integration testing against the NCBI BLAST service
+- User-defined percent identity filtering
+- BLAST subject-coordinate tracking
+- Forward/reverse strand detection
+- Retrieval of matched nucleotide regions using NCBI EFetch
+- Duplicate BLAST-region handling
+- Generation of filtered FASTA files
+- MUSCLE 5 multiple sequence alignment
+- Automated tests for individual components
+- Live integration testing against NCBI BLAST
 
-Still to be completed for V1:
+### Current Pipeline
 
-- CSV result export
-- End-to-end FASTA → BLAST → filter → CSV pipeline
-- Command-line interface
+The following workflow has now been successfully implemented:
+
+```text
+Input FASTA
+    ↓
+NCBI BLAST
+    ↓
+BLAST results
+    ↓
+Parse BlastHit objects
+    ↓
+Percent identity filter
+    ↓
+Identify matched subject regions
+    ↓
+NCBI EFetch
+    ↓
+filtered_sequences.fasta
+    ↓
+MUSCLE 5
+    ↓
+alignment.fasta
+```
+
+### Next Development Stage
+
+The next stage will extend the pipeline from sequence alignment into phylogenetic inference:
+
+```text
+alignment.fasta
+    ↓
+MEGA-CC
+    ↓
+tree.nwk
+    ↓
+FigTree
+```
+
+This stage will require explicit selection of phylogenetic analysis parameters, including tree-building method, substitution model, bootstrap settings, and treatment of gaps or missing data.
 
 ## Project Structure
 
@@ -80,20 +124,27 @@ blast-filter-project/
 │       ├── fasta.py
 │       ├── blast.py
 │       ├── filtering.py
-│       └── models.py
+│       ├── models.py
+│       ├── sequences.py
+│       └── alignment.py
 │
 ├── tests/
 │   ├── test_fasta.py
 │   ├── test_blast.py
-│   └── test_filter.py
+│   ├── test_filter.py
+│   ├── test_sequences.py
+│   └── test_alignment.py
 │
 ├── scripts/
-│   └── test_ncbi.py
+│   ├── test_ncbi.py
+│   └── test_sequence_fetch.py
 │
 ├── examples/
 │   └── example.fasta
 │
 ├── results/
+│   ├── filtered_sequences.fasta
+│   └── alignment.fasta
 │
 ├── pyproject.toml
 └── README.md
@@ -129,9 +180,9 @@ BLAST searches are asynchronous. Submission therefore returns an RID rather than
 
 ### `models.py`
 
-Defines structured representations of research data.
+Each parsed alignment is represented by a `BlastHit` dataclass.
 
-The current `BlastHit` dataclass represents one BLAST alignment and stores:
+The current model stores:
 
 ```text
 query_id
@@ -140,9 +191,28 @@ percent_identity
 alignment_length
 evalue
 bit_score
+query_start
+query_end
+subject_start
+subject_end
 ```
 
-Keeping BLAST hits as structured objects separates downstream filtering and analysis from NCBI's response format.
+The coordinate fields are important for downstream phylogenetic analysis because they allow the application to retrieve only the homologous region identified by BLAST.
+
+For example:
+
+```text
+BlastHit
+├── subject_id: CP050257.1
+├── percent_identity: 100.0
+├── alignment_length: 60
+├── query_start: 1
+├── query_end: 60
+├── subject_start: 472297
+├── subject_end: 472356
+├── evalue: 2.49e-20
+└── bit_score: 109
+```
 
 ### `filtering.py`
 
@@ -154,6 +224,83 @@ Current functions include:
 - `filter_hits()` — retains alignments meeting a user-defined minimum percent identity
 
 The parser currently supports both the standard 12-column NCBI BLAST tabular representation and the simplified six-column representation used by internal tests.
+
+### `sequences.py`
+
+Handles retrieval of nucleotide regions identified by BLAST.
+
+BLAST results can reference very large NCBI records, including complete chromosomes. The pipeline therefore does not retrieve an entire subject record for every hit. Instead, it uses the subject coordinates reported by BLAST to retrieve the corresponding matched region.
+
+Current functionality includes:
+
+- Extraction of unique BLAST regions
+- Identification of subject coordinates
+- Forward/reverse strand detection
+- Nucleotide retrieval through NCBI EFetch
+- Correct orientation of reverse-strand matches
+- Research-friendly FASTA header generation
+- Combined FASTA output for downstream alignment
+
+For example, a BLAST alignment containing:
+
+```text
+subject: CP050257.1
+subject start: 472297
+subject end: 472356
+```
+
+results in retrieval of that specific region rather than the entire `CP050257.1` record.
+
+Reverse-strand hits are detected when:
+
+```text
+subject_start > subject_end
+```
+
+and are retrieved in the appropriate orientation for alignment.
+
+### `alignment.py`
+
+Provides an interface between the Python pipeline and MUSCLE 5.
+
+MUSCLE is treated as an external bioinformatics dependency rather than implementing multiple sequence alignment directly within the project.
+
+The primary function is:
+
+```python
+run_muscle(
+    input_fasta,
+    output_fasta,
+)
+```
+
+For example:
+
+```python
+from blast_filter.alignment import run_muscle
+
+alignment = run_muscle(
+    "results/filtered_sequences.fasta",
+    "results/alignment.fasta",
+)
+```
+
+Internally, the application executes the equivalent of:
+
+```bash
+muscle \
+    -align results/filtered_sequences.fasta \
+    -output results/alignment.fasta
+```
+
+The module also verifies that:
+
+- The input FASTA exists
+- MUSCLE is installed and available on `PATH`
+- MUSCLE exits successfully
+- The expected alignment file is produced
+
+Normal automated tests mock the MUSCLE executable so that the test suite does not depend on an external installation.
 
 ## BLAST Result Model
 
@@ -320,78 +467,124 @@ results/
 
 ## Roadmap
 
-### V1 — BLAST API
+### V1 — BLAST Search and Filtering 
 
 ```text
 FASTA
 → NCBI BLAST
 → parse results
 → percent identity filtering
-→ CSV
 ```
 
-### V1.5 — Phylogenetics-ready FASTA
+### V1.5 — Sequence Retrieval 
 
 ```text
 filtered BLAST hits
-→ accession extraction
-→ NCBI sequence retrieval
+→ identify subject coordinates
+→ retrieve matched regions with NCBI EFetch
+→ orient forward/reverse strands
 → filtered_sequences.fasta
 ```
 
-### V2 — Research-quality filtering
-
-Planned filtering and selection options include:
-
-- Percent identity
-- Query coverage
-- E-value
-- Alignment length
-- Maximum hits
-- Duplicate handling
-- Species metadata
-- Representative sequence selection
-- Run caching and metadata
-
-### V3 — Multiple Sequence Alignment
+### V2 — Multiple Sequence Alignment 
 
 ```text
 filtered_sequences.fasta
-→ MUSCLE
+→ MUSCLE 5
 → alignment.fasta
 ```
 
-MUSCLE should be treated as an external alignment engine rather than reimplementing multiple sequence alignment within this project.
-
-### V4 — Phylogenetic Analysis
+### V3 — Phylogenetic Inference ← NEXT
 
 ```text
 alignment.fasta
-→ phylogenetic inference
+→ MEGA-CC
 → tree.nwk
 ```
 
-Potential integration with MEGA or another phylogenetic inference engine will be evaluated at this stage.
+Planned work:
 
-### V5 — Tree Visualization
+- Install and configure MEGA-CC
+- Determine appropriate phylogenetic method
+- Determine nucleotide substitution model
+- Configure bootstrap analysis
+- Configure treatment of gaps/missing data
+- Create/export MEGA `.mao` analysis files
+- Implement `phylogeny.py`
+- Test Newick tree generation
+
+### V4 — Tree Visualization
 
 ```text
 tree.nwk
 → FigTree
 ```
 
-The initial goal will be production of standards-compatible Newick output rather than tightly coupling the application to a specific visualization program.
+Initial integration will focus on producing standards-compatible Newick files that can be opened directly in FigTree.
 
-### V6+ — User Interface
+Automated styling or manipulation of FigTree project files is not currently a priority.
 
-Once the scientific pipeline is stable, possible interfaces include:
+### V5 — Research-Quality Filtering
+
+Potential additions include:
+
+- Query coverage thresholds
+- E-value thresholds
+- Minimum alignment length
+- Maximum number of hits
+- Species/taxonomic metadata
+- Representative sequence selection
+- More sophisticated duplicate handling
+- Configurable flanking regions
+- Outgroup selection
+- Run metadata
+- Caching of NCBI results
+
+### V6 — Unified Pipeline and CLI
+
+The individual components will be combined into a single workflow such as:
+
+```bash
+blast-filter input.fasta \
+    --identity 95 \
+    --align \
+    --tree
+```
+
+Conceptually:
+
+```text
+input.fasta
+    │
+    ▼
+BLAST
+    │
+    ▼
+Filter
+    │
+    ▼
+Sequence retrieval
+    │
+    ▼
+MUSCLE
+    │
+    ▼
+MEGA
+    │
+    ▼
+tree.nwk
+```
+
+### V7+ — User Interface
+
+Once the scientific pipeline and its configuration options are stable, possible interfaces include:
 
 - Expanded command-line interface
-- Streamlit research interface
+- Streamlit research application
 - FastAPI backend
 - Full-stack web application
 
-The core scientific pipeline will remain independent of the interface.
+The underlying scientific pipeline will remain independent of the user interface.
 
 ## Important Biological Considerations
 
@@ -421,4 +614,37 @@ The project currently uses a `src` layout. During development, commands can be r
 PYTHONPATH=src ...
 ```
 
-Packaging and editable installation will be configured as the command-line interface is developed.
+## Installation
+
+### Python dependencies
+
+The project currently requires Python and the `requests` package for communication with NCBI.
+
+Development also requires `pytest`.
+
+### MUSCLE
+
+MUSCLE 5 must be installed separately because it is an external bioinformatics executable rather than a Python library.
+
+When using Conda:
+
+```bash
+conda install bioconda::muscle
+```
+
+Verify the installation with:
+
+```bash
+which muscle
+muscle -version
+```
+
+The project currently targets MUSCLE 5 and uses its `-align` and `-output` command-line interface.
+
+### Running the test suite
+
+From the project root:
+
+```bash
+PYTHONPATH=src pytest
+```
