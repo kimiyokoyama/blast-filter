@@ -1,7 +1,5 @@
 # BLAST Filter
 
-*README Written and Edited by ChatGPT*
-
 BLAST Filter is a Python research tool for running nucleotide FASTA sequences through the NCBI BLAST API and filtering returned alignments according to user-defined sequence similarity criteria.
 
 The current version supports FASTA parsing and validation, remote NCBI BLAST submission, asynchronous BLAST job monitoring, BLAST result parsing, and percent-identity filtering.
